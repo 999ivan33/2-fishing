@@ -1,0 +1,737 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Детектор фишинга</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background-color: #F4F7FC;
+            color: #1E2A41;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .game-container {
+            max-width: 480px;
+            width: 100%;
+            background-color: #FFFFFF;
+            border-radius: 32px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.05);
+            overflow: hidden;
+            padding: 24px;
+            transition: all 0.3s ease;
+        }
+
+        /* Экран приветствия */
+        .onboarding {
+            text-align: center;
+        }
+
+        .onboarding h1 {
+            font-size: 24px;
+            font-weight: 700;
+            margin-bottom: 24px;
+            color: #1E2A41;
+        }
+
+        .gesture-list {
+            background-color: #F4F7FC;
+            border-radius: 20px;
+            padding: 20px;
+            margin-bottom: 32px;
+            text-align: left;
+        }
+
+        .gesture-item {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 16px;
+        }
+
+        .gesture-item:last-child {
+            margin-bottom: 0;
+        }
+
+        .gesture-icon {
+            font-size: 32px;
+            width: 48px;
+            text-align: center;
+        }
+
+        .gesture-desc {
+            font-size: 16px;
+            font-weight: 500;
+        }
+
+        .btn {
+            background-color: #2E7D32;
+            color: white;
+            border: none;
+            border-radius: 12px;
+            padding: 16px 32px;
+            font-size: 18px;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+            transition: background-color 0.2s;
+            box-shadow: 0 4px 8px rgba(46, 125, 50, 0.2);
+        }
+
+        .btn:hover {
+            background-color: #1B5E20;
+        }
+
+        /* Основной игровой экран */
+        .game-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+        }
+
+        .timer {
+            font-size: 20px;
+            font-weight: 700;
+            background-color: #F4F7FC;
+            padding: 8px 16px;
+            border-radius: 40px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .timer-icon {
+            color: #F9A826;
+        }
+
+        .threat-counter {
+            background-color: #E53E3E;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 40px;
+            font-weight: 600;
+        }
+
+        .card {
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.02);
+            border: 1px solid #E0E7F0;
+            overflow: hidden;
+            transition: transform 0.3s ease, box-shadow 0.3s ease;
+            user-select: none;
+            touch-action: pan-y pinch-zoom; /* Разрешаем вертикальные свайпы, горизонтальные будем обрабатывать */
+        }
+
+        .card.swiping {
+            transition: none;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.1);
+        }
+
+        .email-content {
+            padding: 20px;
+        }
+
+        .email-header {
+            display: flex;
+            gap: 12px;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .avatar {
+            width: 48px;
+            height: 48px;
+            background-color: #C0C6D4;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            flex-shrink: 0;
+        }
+
+        .sender {
+            font-weight: 600;
+            color: #1E2A41;
+        }
+
+        .subject {
+            font-weight: 700;
+            font-size: 18px;
+            margin-bottom: 12px;
+            color: #1E2A41;
+        }
+
+        .message-body {
+            font-size: 16px;
+            line-height: 1.5;
+            margin-bottom: 20px;
+            color: #1E2A41;
+        }
+
+        .link-preview, .button {
+            background-color: #F4F7FC;
+            padding: 12px 16px;
+            border-radius: 12px;
+            font-family: monospace;
+            word-break: break-all;
+            margin-bottom: 16px;
+        }
+
+        .button {
+            background-color: #E53E3E;
+            color: white;
+            text-align: center;
+            font-weight: 600;
+            cursor: pointer;
+        }
+
+        /* Подсветка опасных зон */
+        .danger-highlight {
+            outline: 3px solid #E53E3E;
+            outline-offset: 2px;
+            background-color: rgba(229, 62, 62, 0.05);
+            transition: outline 0.2s ease;
+        }
+
+        .safe-highlight {
+            outline: 3px solid #C0C6D4;
+            outline-offset: 2px;
+            background-color: rgba(192, 198, 212, 0.1);
+        }
+
+        .tooltip {
+            position: absolute;
+            background-color: #1E2A41;
+            color: white;
+            padding: 12px 16px;
+            border-radius: 16px;
+            font-size: 14px;
+            max-width: 300px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+            z-index: 1000;
+            pointer-events: none;
+            animation: fadeIn 0.2s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Затемнение для подсказки */
+        .hint-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: rgba(0,0,0,0.6);
+            z-index: 500;
+            pointer-events: none;
+        }
+
+        .hint-spotlight {
+            position: absolute;
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            background: rgba(249, 168, 38, 0.3);
+            box-shadow: 0 0 40px rgba(249, 168, 38, 0.8);
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+            transition: left 0.3s ease, top 0.3s ease;
+            z-index: 600;
+        }
+
+        /* Финальный экран */
+        .final-stats {
+            text-align: center;
+        }
+
+        .stats-card {
+            background-color: #F4F7FC;
+            border-radius: 24px;
+            padding: 24px;
+            margin: 24px 0;
+        }
+
+        .stat-item {
+            display: flex;
+            justify-content: space-between;
+            font-size: 18px;
+            margin-bottom: 16px;
+        }
+
+        .stat-value {
+            font-weight: 700;
+            color: #E53E3E;
+        }
+
+        .tip {
+            background-color: #F9A826;
+            color: #1E2A41;
+            padding: 16px;
+            border-radius: 16px;
+            font-weight: 600;
+            margin-top: 24px;
+        }
+
+        .hidden {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container" id="gameContainer">
+        <!-- Экран приветствия (onboarding) -->
+        <div id="onboarding" class="onboarding">
+            <h1>🕵️ Фишинг-детектив</h1>
+            <div class="gesture-list">
+                <div class="gesture-item">
+                    <span class="gesture-icon">👆</span>
+                    <span class="gesture-desc">Касание — выбрать подозрительный элемент</span>
+                </div>
+                <div class="gesture-item">
+                    <span class="gesture-icon">✋</span>
+                    <span class="gesture-desc">Свайп влево — отметить письмо как безопасное</span>
+                </div>
+                <div class="gesture-item">
+                    <span class="gesture-icon">👐</span>
+                    <span class="gesture-desc">Двойное касание — запросить подсказку</span>
+                </div>
+            </div>
+            <button class="btn" id="startBtn">Начать расследование</button>
+        </div>
+
+        <!-- Основной игровой экран (изначально скрыт) -->
+        <div id="gameplay" class="hidden">
+            <div class="game-header">
+                <div class="timer" id="timer">
+                    <span class="timer-icon">⏳</span>
+                    <span id="timerDisplay">8:00</span>
+                </div>
+                <div class="threat-counter" id="threatCounter">0/0</div>
+            </div>
+
+            <!-- Карточка письма (будет заполняться динамически) -->
+            <div id="card" class="card"></div>
+
+            <!-- Вспомогательный текст, например, после свайпа -->
+            <div id="message" style="text-align: center; margin-top: 16px; min-height: 24px; color: #2E7D32; font-weight: 500;"></div>
+        </div>
+
+        <!-- Финальный экран (скрыт) -->
+        <div id="final" class="final-stats hidden">
+            <h2>📋 Расследование завершено!</h2>
+            <div class="stats-card">
+                <div class="stat-item">
+                    <span>Найдено угроз:</span>
+                    <span class="stat-value" id="finalThreats">0/0</span>
+                </div>
+                <div class="stat-item">
+                    <span>Ложных тревог:</span>
+                    <span class="stat-value" id="finalFalse">0</span>
+                </div>
+                <div class="stat-item">
+                    <span>Использовано подсказок:</span>
+                    <span class="stat-value" id="finalHints">0</span>
+                </div>
+            </div>
+            <div class="tip" id="finalTip"></div>
+            <button class="btn" id="restartBtn" style="margin-top: 24px;">Пройти заново</button>
+        </div>
+    </div>
+
+    <script>
+        (function() {
+            // Данные раундов (в точности из промта)
+            const rounds = [
+                {
+                    id: 1,
+                    type: 'email',
+                    content: {
+                        from: 'security@sberbank-online.ru',
+                        subject: 'Срочно! Ваш счет будет заблокирован',
+                        body: 'Уважаемый клиент, ваш счет будет заблокирован в течение 24 часов. Перейдите по ссылке для подтверждения:',
+                        link: 'https://sber24-account.com',
+                        buttonText: 'Перейти и подтвердить'
+                    },
+                    dangerZones: [
+                        { selector: '.sender', explanation: 'Домен sberbank-online.ru — подделка. Настоящий домен sberbank.ru.' },
+                        { selector: '.link', explanation: 'Ссылка ведет на sber24-account.com. Не переходите!' },
+                        { selector: '.subject', explanation: 'Создание паники и срочности — классический приём.' }
+                    ]
+                },
+                {
+                    id: 2,
+                    type: 'chat',
+                    content: {
+                        avatar: 'Анна М',
+                        sender: 'Анна М',
+                        message: 'Привет, скинь пожалуйста код из СМС, нужно срочно зайти в личный кабинет, а у меня телефон разрядился.'
+                    },
+                    dangerZones: [
+                        { selector: '.message-body', explanation: 'Запрос кода подтверждения — красный флаг. Коллега никогда не попросит код в чат.' },
+                        { selector: '.avatar', explanation: 'Аккаунт знакомого, но стиль сообщения нехарактерен.' }
+                    ]
+                },
+                {
+                    id: 3,
+                    type: 'website',
+                    content: {
+                        url: 'googIe.com',
+                        title: 'Google',
+                        inputPlaceholder: 'Введите пароль'
+                    },
+                    dangerZones: [
+                        { selector: '.url', explanation: 'Поддельный домен: googIe.com (заглавная I вместо L).' },
+                        { selector: '.password-input', explanation: 'Сайт просит пароль, но соединение небезопасное (HTTP).' }
+                    ]
+                }
+            ];
+
+            // Элементы DOM
+            const onboardingEl = document.getElementById('onboarding');
+            const gameplayEl = document.getElementById('gameplay');
+            const finalEl = document.getElementById('final');
+            const cardEl = document.getElementById('card');
+            const timerDisplay = document.getElementById('timerDisplay');
+            const threatCounter = document.getElementById('threatCounter');
+            const messageEl = document.getElementById('message');
+            const startBtn = document.getElementById('startBtn');
+            const restartBtn = document.getElementById('restartBtn');
+
+            // Переменные состояния
+            let currentRoundIndex = 0;
+            let foundThreats = 0; // количество найденных угроз в текущем раунде
+            let totalThreatsInRound = 0;
+            let discovered = new Set(); // множество индексов найденных угроз (по dangerZones)
+            let falseAlarms = 0;
+            let hintsUsed = 0;
+            let timerInterval = null;
+            let timeLeft = 480; // 8 минут в секундах
+            let gameActive = false;
+            let roundComplete = false; // флаг, что все угрозы в раунде найдены
+
+            // Переменные для свайпа
+            let startX = 0;
+            let isSwiping = false;
+            let cardOffset = 0;
+
+            // Обновление счетчика угроз на экране
+            function updateThreatCounter() {
+                threatCounter.innerText = `${foundThreats}/${totalThreatsInRound}`;
+            }
+
+            // Форматирование времени
+            function formatTime(seconds) {
+                const mins = Math.floor(seconds / 60);
+                const secs = seconds % 60;
+                return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+            }
+
+            // Таймер
+            function startTimer() {
+                if (timerInterval) clearInterval(timerInterval);
+                timerInterval = setInterval(() => {
+                    if (!gameActive) return;
+                    timeLeft--;
+                    timerDisplay.innerText = formatTime(timeLeft);
+                    if (timeLeft <= 0) {
+                        endGame();
+                    }
+                }, 1000);
+            }
+
+            // Завершение игры (время вышло или все раунды пройдены)
+            function endGame() {
+                gameActive = false;
+                clearInterval(timerInterval);
+                gameplayEl.classList.add('hidden');
+                finalEl.classList.remove('hidden');
+
+                // Итоговая статистика
+                document.getElementById('finalThreats').innerText = `${foundThreatsGlobal}/${totalThreatsGlobal}`;
+                document.getElementById('finalFalse').innerText = falseAlarms;
+                document.getElementById('finalHints').innerText = hintsUsed;
+                // Случайный совет (можно сделать умнее, но для демо)
+                const tips = [
+                    'Никогда не переходите по ссылкам из подозрительных писем.',
+                    'Проверяйте домен отправителя: сбербанк-онлайн.рф — это не сбербанк.рф.',
+                    'Не сообщайте коды из СМС даже знакомым в мессенджерах.',
+                    'Обращайте внимание на орфографические ошибки и панический тон.'
+                ];
+                document.getElementById('finalTip').innerText = '💡 ' + tips[Math.floor(Math.random() * tips.length)];
+            }
+
+            // Подсветка элемента и показ подсказки
+            function highlightElement(el, explanation, isDanger = true) {
+                if (!el) return;
+                // Убираем предыдущие подсветки, если нужно, но оставим для наглядности
+                const rect = el.getBoundingClientRect();
+                const tooltip = document.createElement('div');
+                tooltip.className = 'tooltip';
+                tooltip.innerText = explanation;
+                tooltip.style.left = rect.left + window.scrollX + 'px';
+                tooltip.style.top = rect.bottom + window.scrollY + 8 + 'px';
+                document.body.appendChild(tooltip);
+
+                el.classList.add(isDanger ? 'danger-highlight' : 'safe-highlight');
+
+                setTimeout(() => {
+                    tooltip.remove();
+                    // Убираем подсветку через 3 секунды, но можно оставить для наглядности, либо убрать
+                }, 3000);
+            }
+
+            // Обработка касания элемента
+            function handleElementClick(e) {
+                if (!gameActive || roundComplete) return;
+                const target = e.target.closest('[data-danger]'); // ищем элемент с data-danger
+                if (!target) {
+                    // Клик по безопасной зоне
+                    falseAlarms++;
+                    highlightElement(e.target, 'Это безопасный элемент. Будьте внимательнее!', false);
+                    return;
+                }
+
+                const explanation = target.dataset.danger;
+                const dangerIndex = parseInt(target.dataset.dangerIndex);
+                if (discovered.has(dangerIndex)) {
+                    // Уже находили
+                    highlightElement(target, 'Вы уже нашли эту угрозу!', true);
+                    return;
+                }
+
+                // Новая угроза
+                discovered.add(dangerIndex);
+                foundThreats++;
+                updateThreatCounter();
+                highlightElement(target, explanation, true);
+
+                // Если все угрозы найдены
+                if (discovered.size === totalThreatsInRound) {
+                    roundComplete = true;
+                    messageEl.innerText = '✅ Все угрозы найдены! Свайпните влево для продолжения.';
+                }
+            }
+
+            // Отрисовка текущего раунда
+            function renderRound(index) {
+                const round = rounds[index];
+                if (!round) {
+                    // Игра завершена
+                    endGame();
+                    return;
+                }
+
+                // Сбрасываем состояние раунда
+                discovered.clear();
+                foundThreats = 0;
+                totalThreatsInRound = round.dangerZones.length;
+                roundComplete = false;
+                updateThreatCounter();
+                messageEl.innerText = '';
+
+                // Генерируем HTML карточки
+                let html = '';
+                if (round.type === 'email') {
+                    html = `
+                        <div class="email-content">
+                            <div class="email-header">
+                                <div class="avatar">📧</div>
+                                <div class="sender" data-danger="${round.dangerZones[0].explanation}" data-danger-index="0">${round.content.from}</div>
+                            </div>
+                            <div class="subject" data-danger="${round.dangerZones[2].explanation}" data-danger-index="2">${round.content.subject}</div>
+                            <div class="message-body">${round.content.body}</div>
+                            <div class="link-preview link" data-danger="${round.dangerZones[1].explanation}" data-danger-index="1">${round.content.link}</div>
+                            <div class="button" data-danger="${round.dangerZones[1].explanation}" data-danger-index="1">${round.content.buttonText}</div>
+                        </div>
+                    `;
+                } else if (round.type === 'chat') {
+                    html = `
+                        <div class="email-content">
+                            <div class="email-header">
+                                <div class="avatar" data-danger="${round.dangerZones[1].explanation}" data-danger-index="1">👤</div>
+                                <div class="sender">${round.content.sender}</div>
+                            </div>
+                            <div class="message-body" data-danger="${round.dangerZones[0].explanation}" data-danger-index="0">${round.content.message}</div>
+                        </div>
+                    `;
+                } else if (round.type === 'website') {
+                    html = `
+                        <div class="email-content">
+                            <div class="url" data-danger="${round.dangerZones[0].explanation}" data-danger-index="0">${round.content.url}</div>
+                            <div style="font-size: 24px; font-weight: bold; margin: 16px 0;">${round.content.title}</div>
+                            <input type="password" class="password-input" placeholder="${round.content.inputPlaceholder}" style="width:100%; padding:12px; border-radius:12px; border:1px solid #C0C6D4;" data-danger="${round.dangerZones[1].explanation}" data-danger-index="1">
+                        </div>
+                    `;
+                }
+
+                cardEl.innerHTML = html;
+
+                // Добавляем data-danger-index для всех опасных зон (уже сделано в шаблоне)
+                // Теперь привязываем обработчики кликов
+                const dangerousElements = cardEl.querySelectorAll('[data-danger]');
+                dangerousElements.forEach(el => {
+                    el.addEventListener('click', handleElementClick);
+                });
+                // Также обрабатываем клики по любым элементам (для подсчета ложных)
+                cardEl.addEventListener('click', (e) => {
+                    // Если кликнули не по data-danger, то handleElementClick выше не сработает, поэтому нужно дополнительно
+                    const target = e.target.closest('[data-danger]');
+                    if (!target && !e.target.closest('.card')) {
+                        // Клик по фону карточки или элементам без data-danger
+                        falseAlarms++;
+                        highlightElement(e.target, 'Это безопасный элемент. Будьте внимательнее!', false);
+                    }
+                });
+            }
+
+            // Переход к следующему раунду
+            function nextRound() {
+                if (currentRoundIndex < rounds.length - 1) {
+                    currentRoundIndex++;
+                    renderRound(currentRoundIndex);
+                } else {
+                    // Все раунды пройдены
+                    endGame();
+                }
+            }
+
+            // Обработка свайпа
+            function initSwipe() {
+                cardEl.addEventListener('mousedown', startDrag);
+                cardEl.addEventListener('touchstart', startDrag, { passive: true });
+
+                function startDrag(e) {
+                    if (!gameActive || roundComplete === false) {
+                        // Свайп разрешен только когда все угрозы найдены
+                        messageEl.innerText = '❓ Сначала найдите все угрозы!';
+                        return;
+                    }
+                    e.preventDefault();
+                    isSwiping = true;
+                    startX = e.type.startsWith('touch') ? e.touches[0].clientX : e.clientX;
+                    cardEl.classList.add('swiping');
+                }
+
+                window.addEventListener('mousemove', drag);
+                window.addEventListener('touchmove', drag, { passive: false });
+
+                window.addEventListener('mouseup', endDrag);
+                window.addEventListener('touchend', endDrag);
+
+                function drag(e) {
+                    if (!isSwiping) return;
+                    e.preventDefault();
+                    let currentX = e.type.startsWith('touch') ? e.touches[0].clientX : e.clientX;
+                    let diff = currentX - startX;
+                    if (diff < 0) { // только свайп влево
+                        cardOffset = diff;
+                        cardEl.style.transform = `translateX(${diff}px)`;
+                    }
+                }
+
+                function endDrag(e) {
+                    if (!isSwiping) return;
+                    isSwiping = false;
+                    cardEl.classList.remove('swiping');
+                    let diff = cardOffset;
+                    cardEl.style.transform = '';
+                    if (diff < -80) { // свайп влево достаточно далеко
+                        if (roundComplete) {
+                            // Переход к следующему раунду
+                            nextRound();
+                        } else {
+                            messageEl.innerText = '⚠️ Не все угрозы найдены!';
+                        }
+                    }
+                    cardOffset = 0;
+                }
+            }
+
+            // Подсказка (двойное касание)
+            function initHints() {
+                let lastTap = 0;
+                cardEl.addEventListener('click', (e) => {
+                    const currentTime = new Date().getTime();
+                    const tapLength = currentTime - lastTap;
+                    if (tapLength < 300 && tapLength > 0) {
+                        // Двойное касание
+                        e.preventDefault();
+                        if (!gameActive) return;
+                        hintsUsed++;
+
+                        // Ищем первый ненайденный опасный элемент
+                        const dangerousElements = cardEl.querySelectorAll('[data-danger]');
+                        for (let el of dangerousElements) {
+                            const idx = parseInt(el.dataset.dangerIndex);
+                            if (!discovered.has(idx)) {
+                                // Подсветить этот элемент
+                                const rect = el.getBoundingClientRect();
+                                // Создаем overlay с фонариком
+                                const overlay = document.createElement('div');
+                                overlay.className = 'hint-overlay';
+                                const spotlight = document.createElement('div');
+                                spotlight.className = 'hint-spotlight';
+                                spotlight.style.left = rect.left + rect.width/2 + 'px';
+                                spotlight.style.top = rect.top + rect.height/2 + 'px';
+                                document.body.appendChild(overlay);
+                                document.body.appendChild(spotlight);
+                                setTimeout(() => {
+                                    overlay.remove();
+                                    spotlight.remove();
+                                }, 2000);
+                                break;
+                            }
+                        }
+                    }
+                    lastTap = currentTime;
+                });
+            }
+
+            // Глобальные счетчики для финала
+            let foundThreatsGlobal = 0;
+            let totalThreatsGlobal = rounds.reduce((acc, r) => acc + r.dangerZones.length, 0);
+
+            // Старт игры
+            function startGame() {
+                onboardingEl.classList.add('hidden');
+                gameplayEl.classList.remove('hidden');
+                finalEl.classList.add('hidden');
+                currentRoundIndex = 0;
+                falseAlarms = 0;
+                hintsUsed = 0;
+                timeLeft = 480;
+                timerDisplay.innerText = formatTime(timeLeft);
+                gameActive = true;
+                renderRound(0);
+                startTimer();
+            }
+
+            // Обработчики кнопок
+            startBtn.addEventListener('click', startGame);
+            restartBtn.addEventListener('click', () => {
+                startGame();
+            });
+
+            // Инициализация свайпа и подсказок
+            initSwipe();
+            initHints();
+        })();
+    </script>
+</body>
+</html>
